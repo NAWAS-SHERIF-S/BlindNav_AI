@@ -3,6 +3,7 @@ package com.blindnavai.app.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.blindnavai.app.accessibility.HapticPattern
+import com.blindnavai.app.audio.GlobalActionEvent
 import com.blindnavai.app.audio.SpeechPriority
 import com.blindnavai.app.audio.SpeechRecognitionCapability
 import com.blindnavai.app.audio.VoiceCommand
@@ -19,16 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-sealed class GlobalActionEvent {
-    data class NavigateTo(val route: BlindNavRoute) : GlobalActionEvent()
-    data object StartNavigation : GlobalActionEvent()
-    data object StopNavigation : GlobalActionEvent()
-    data object TriggerScan : GlobalActionEvent()
-    data class NavigateToDestination(val destinationQuery: String?) : GlobalActionEvent()
-    data object ToggleTorch : GlobalActionEvent()
-    data object SavePlace : GlobalActionEvent()
-}
 
 class MainViewModel(
     private val container: AppContainer
@@ -293,7 +284,7 @@ class MainViewModel(
             }
 
             VoiceCommand.ToggleFlashlight -> {
-                _globalEvents.tryEmit(GlobalActionEvent.ToggleTorch)
+                _globalEvents.tryEmit(GlobalActionEvent.ToggleTorch())
             }
 
             VoiceCommand.WhereAmI -> {
@@ -316,7 +307,7 @@ class MainViewModel(
             }
 
             VoiceCommand.SaveCurrentPlace -> {
-                _globalEvents.tryEmit(GlobalActionEvent.SavePlace)
+                _globalEvents.tryEmit(GlobalActionEvent.SavePlace())
             }
 
             is VoiceCommand.Unknown -> {

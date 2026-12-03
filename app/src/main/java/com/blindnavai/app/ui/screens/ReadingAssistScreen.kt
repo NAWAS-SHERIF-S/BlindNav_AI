@@ -3,9 +3,10 @@ package com.blindnavai.app.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,21 +14,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
@@ -51,29 +52,32 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.blindnavai.app.accessibility.accessibleButtonSemantics
 import com.blindnavai.app.audio.ReadingPlaybackState
-import com.blindnavai.app.audio.VoiceListeningState
 import com.blindnavai.app.camera.CameraMode
 import com.blindnavai.app.camera.CameraSessionStatus
 import com.blindnavai.app.ui.components.BlindNavTopBar
 import com.blindnavai.app.ui.components.CameraPreviewContainer
-import com.blindnavai.app.ui.components.VoiceControlBar
+import com.blindnavai.app.ui.components.StatusBadgeChip
+import com.blindnavai.app.ui.components.cardBorderStroke
 import com.blindnavai.app.ui.viewmodel.ReadingAssistViewModel
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReadingAssistScreen(
     viewModel: ReadingAssistViewModel,
-    voiceState: VoiceListeningState,
-    isSpeaking: Boolean,
     scanSignal: Int,
+    galleryImportSignal: Int = 0,
+    saveReadingSignal: Int = 0,
+    readDocumentSignal: Int = 0,
     torchSignal: Int,
+    torchExplicitEnabled: Boolean? = null,
     onConsumeScanSignal: () -> Unit = {},
+    onConsumeGalleryImportSignal: () -> Unit = {},
+    onConsumeSaveReadingSignal: () -> Unit = {},
+    onConsumeReadDocumentSignal: () -> Unit = {},
     onConsumeTorchSignal: () -> Unit = {},
-    onStartVoiceCommand: () -> Unit,
-    onStopSpeaking: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -111,48 +115,77 @@ fun ReadingAssistScreen(
         }
     }
 
+    LaunchedEffect(galleryImportSignal) {
+        if (galleryImportSignal > 0) {
+            onConsumeGalleryImportSignal()
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }
+    }
+
+    LaunchedEffect(saveReadingSignal) {
+        if (saveReadingSignal > 0) {
+            viewModel.saveToHistory()
+            onConsumeSaveReadingSignal()
+        }
+    }
+
+    LaunchedEffect(readDocumentSignal) {
+        if (readDocumentSignal > 0) {
+            viewModel.readAloud()
+            onConsumeReadDocumentSignal()
+        }
+    }
+
     LaunchedEffect(torchSignal) {
         if (torchSignal > 0) {
-            viewModel.toggleTorch()
+            viewModel.toggleTorch(torchExplicitEnabled)
             onConsumeTorchSignal()
         }
     }
 
     Scaffold(
-        topBar = { BlindNavTopBar(title = "Reading Assistant", onBack = onBack) }
+        topBar = { BlindNavTopBar(title = "Reading Assistant", onBack = onBack) },
+        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            CameraPreviewContainer(
-                ownerId = ReadingAssistViewModel.CAMERA_OWNER_ID,
-                mode = CameraMode.READING_CAPTURE,
-                sharedCameraManager = viewModel.sharedCameraManager,
-                cameraEnabled = true,
-                permissionExplanation = "BlindNav AI needs camera access to capture books, documents, and signboards. You can also import an image from gallery below.",
-                onPermissionDeniedAnnouncement = { message ->
-                    viewModel.speakPermissionMessage(message)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp)
-            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                border = cardBorderStroke()
+            ) {
+                CameraPreviewContainer(
+                    ownerId = ReadingAssistViewModel.CAMERA_OWNER_ID,
+                    mode = CameraMode.READING_CAPTURE,
+                    sharedCameraManager = viewModel.sharedCameraManager,
+                    cameraEnabled = true,
+                    permissionExplanation = "BlindNav AI needs camera access to capture books, documents, and signboards. You can also import an image from gallery below.",
+                    onPermissionDeniedAnnouncement = { message ->
+                        viewModel.speakPermissionMessage(message)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(196.dp)
+                )
+            }
 
-            // Capture & Gallery Import Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
                     onClick = { viewModel.captureAndReadDocument() },
                     enabled = isCameraReady && !uiState.isProcessing,
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(1.3f)
                         .heightIn(min = 56.dp)
                         .accessibleButtonSemantics("Capture document image and extract text")
                 ) {
@@ -173,9 +206,10 @@ fun ReadingAssistScreen(
                     },
                     enabled = !uiState.isProcessing,
                     modifier = Modifier
+                        .weight(0.9f)
                         .heightIn(min = 56.dp)
                         .accessibleButtonSemantics("Import image from gallery to read text"),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke()
                 ) {
                     Icon(Icons.Default.PhotoLibrary, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
@@ -187,45 +221,35 @@ fun ReadingAssistScreen(
                 LinearProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .semantics {
-                            liveRegion = LiveRegionMode.Polite
-                        }
+                        .semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
 
-            // Explicit OCR script vs installed TTS voice distinction
-            Surface(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = "OCR: ${uiState.ocrScriptDescription}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "TTS: ${ttsLanguageStatus.statusDetail}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                StatusBadgeChip(
+                    label = "Offline OCR: ${uiState.ocrScriptDescription}",
+                    icon = Icons.Default.CheckCircle,
+                    isAccent = true
+                )
+                StatusBadgeChip(
+                    label = "Voice: ${ttsLanguageStatus.activeLanguageTag.ifBlank { "System Default" }}",
+                    icon = Icons.AutoMirrored.Filled.VolumeUp
+                )
             }
 
-            // Large, accessible extracted text view
+            // Recognized Text Card (scales dynamically with user & system font sizes)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 160.dp, max = 300.dp)
+                    .heightIn(min = 160.dp, max = 280.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
-                color = MaterialTheme.colorScheme.surface,
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.large,
+                border = cardBorderStroke(isEmphasized = uiState.recognizedText.isNotBlank())
             ) {
                 Column(
                     modifier = Modifier
@@ -245,7 +269,7 @@ fun ReadingAssistScreen(
                         Text(
                             text = warning,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -271,18 +295,21 @@ fun ReadingAssistScreen(
                         SelectionContainer {
                             Text(
                                 text = uiState.recognizedText,
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = 20.sp,
-                                    lineHeight = 29.sp
-                                ),
+                                style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
+                    } else {
+                        Text(
+                            text = "Recognized text will appear here. Camera captures remain temporary until you choose Save to History.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
 
-            // Playback Controls: Read Aloud / Pause / Resume / Stop
+            // Playback Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -293,7 +320,7 @@ fun ReadingAssistScreen(
                             onClick = { viewModel.pauseReading() },
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 52.dp)
+                                .heightIn(min = 54.dp)
                                 .accessibleButtonSemantics("Pause reading aloud")
                         ) {
                             Icon(Icons.Default.Pause, contentDescription = null)
@@ -307,7 +334,7 @@ fun ReadingAssistScreen(
                             onClick = { viewModel.resumeReading() },
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 52.dp)
+                                .heightIn(min = 54.dp)
                                 .accessibleButtonSemantics("Resume reading from paused position")
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -322,7 +349,7 @@ fun ReadingAssistScreen(
                             enabled = uiState.recognizedText.isNotBlank(),
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 52.dp)
+                                .heightIn(min = 54.dp)
                                 .accessibleButtonSemantics("Read recognized text aloud")
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -337,9 +364,9 @@ fun ReadingAssistScreen(
                     enabled = playbackState is ReadingPlaybackState.Playing ||
                         playbackState is ReadingPlaybackState.Paused,
                     modifier = Modifier
-                        .sizeIn(minWidth = 88.dp, minHeight = 52.dp)
+                        .heightIn(min = 54.dp)
                         .accessibleButtonSemantics("Stop speech playback"),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke()
                 ) {
                     Icon(Icons.Default.Stop, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
@@ -350,9 +377,9 @@ fun ReadingAssistScreen(
                     onClick = { viewModel.repeatReading() },
                     enabled = uiState.recognizedText.isNotBlank(),
                     modifier = Modifier
-                        .sizeIn(minWidth = 96.dp, minHeight = 52.dp)
+                        .heightIn(min = 54.dp)
                         .accessibleButtonSemantics("Repeat reading from start"),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke()
                 ) {
                     Icon(Icons.Default.Replay, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
@@ -360,25 +387,11 @@ fun ReadingAssistScreen(
                 }
             }
 
-            // Scan Again, Save to History & Flashlight
+            // Save to History & Torch Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedButton(
-                    onClick = { viewModel.scanAgain(isCameraReady) },
-                    enabled = !uiState.isProcessing,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 52.dp)
-                        .accessibleButtonSemantics("Scan again"),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Scan Again")
-                }
-
                 OutlinedButton(
                     onClick = { viewModel.saveToHistory() },
                     enabled = uiState.recognizedText.isNotBlank() && !uiState.isSavedToHistory,
@@ -386,27 +399,23 @@ fun ReadingAssistScreen(
                         .weight(1f)
                         .heightIn(min = 52.dp)
                         .accessibleButtonSemantics(
-                            if (uiState.isSavedToHistory) "Saved to reading history" else "Save text to reading history"
+                            if (uiState.isSavedToHistory) "Already saved to reading history" else "Save scanned text to reading history"
                         ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke()
                 ) {
                     Icon(
-                        imageVector = if (uiState.isSavedToHistory) {
-                            Icons.Default.BookmarkAdded
-                        } else {
-                            Icons.Default.BookmarkBorder
-                        },
+                        imageVector = if (uiState.isSavedToHistory) Icons.Default.BookmarkAdded else Icons.Default.BookmarkBorder,
                         contentDescription = null
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (uiState.isSavedToHistory) "Saved" else "Save")
+                    Text(if (uiState.isSavedToHistory) "Saved" else "Save to History")
                 }
 
                 OutlinedButton(
                     onClick = { viewModel.toggleTorch() },
                     enabled = hasFlashUnit,
                     modifier = Modifier
-                        .sizeIn(minWidth = 56.dp, minHeight = 52.dp)
+                        .heightIn(min = 52.dp)
                         .accessibleButtonSemantics(
                             when {
                                 !hasFlashUnit -> "Flashlight unavailable on this device"
@@ -414,21 +423,16 @@ fun ReadingAssistScreen(
                                 else -> "Turn on flashlight"
                             }
                         ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke()
                 ) {
                     Icon(
                         imageVector = if (isTorchEnabled) Icons.Default.FlashlightOff else Icons.Default.FlashlightOn,
                         contentDescription = null
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isTorchEnabled) "Light Off" else "Light On")
                 }
             }
-
-            VoiceControlBar(
-                listeningState = voiceState,
-                isSpeaking = isSpeaking,
-                onStartVoiceCommand = onStartVoiceCommand,
-                onStopSpeaking = onStopSpeaking
-            )
         }
     }
 }

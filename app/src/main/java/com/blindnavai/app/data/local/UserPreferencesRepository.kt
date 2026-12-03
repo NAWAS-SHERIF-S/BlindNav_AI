@@ -38,6 +38,7 @@ class UserPreferencesRepository(private val context: Context) {
         val HIGH_CONTRAST = booleanPreferencesKey("high_contrast_mode")
         val TEXT_SIZE_PREFERENCE = stringPreferencesKey("text_size_preference")
         val ANNOUNCE_COOLDOWN_MS = longPreferencesKey("announce_cooldown_ms")
+        val WAKE_WORD_ENABLED = booleanPreferencesKey("wake_word_enabled")
         val DISCLAIMER_ACCEPTED = booleanPreferencesKey("safety_disclaimer_accepted")
         val EMERGENCY_CONTACT_NAME = stringPreferencesKey("emergency_contact_name")
         val EMERGENCY_CONTACT_NUMBER = stringPreferencesKey("emergency_contact_number")
@@ -80,6 +81,7 @@ class UserPreferencesRepository(private val context: Context) {
                 announceCooldownMs = (prefs[Keys.ANNOUNCE_COOLDOWN_MS]
                     ?: SafetyConstants.DEFAULT_ANNOUNCE_COOLDOWN_MS)
                     .coerceIn(1000L, 6000L),
+                wakeWordEnabled = prefs[Keys.WAKE_WORD_ENABLED] ?: true,
                 safetyDisclaimerAccepted = prefs[Keys.DISCLAIMER_ACCEPTED] ?: false,
                 emergencyContactName = prefs[Keys.EMERGENCY_CONTACT_NAME] ?: "",
                 emergencyContactNumber = prefs[Keys.EMERGENCY_CONTACT_NUMBER] ?: ""
@@ -177,6 +179,12 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun updateTextSizePreference(preference: TextSizePreference) {
         context.blindNavDataStore.edit { prefs ->
             prefs[Keys.TEXT_SIZE_PREFERENCE] = preference.name
+        }
+    }
+
+    suspend fun updateWakeWordEnabled(enabled: Boolean) {
+        context.blindNavDataStore.edit { prefs ->
+            prefs[Keys.WAKE_WORD_ENABLED] = enabled
         }
     }
 

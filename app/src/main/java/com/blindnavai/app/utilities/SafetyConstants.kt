@@ -5,6 +5,9 @@ object SafetyConstants {
     const val EFFICIENTDET_MODEL_SHA256 =
         "0720BF247BD76E6594EA28FA9C6F7C5242BE774818997DBBEFFC4DA460C723BB"
     const val EFFICIENTDET_EXPECTED_BYTES = 4_602_795L
+    const val VOSK_WAKE_MODEL_ASSET = "models/vosk-model-small-en-us"
+    const val STARTUP_READY_ANNOUNCEMENT =
+        "Welcome to BlindNav. I'm ready. Say Hey BlindNav or use the microphone to begin."
 
     const val SHORT_DISCLAIMER =
         "Supplementary assistive tool only. Never replaces a white cane or guide dog."

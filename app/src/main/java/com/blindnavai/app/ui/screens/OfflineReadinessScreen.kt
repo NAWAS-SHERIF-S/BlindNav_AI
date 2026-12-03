@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.blindnavai.app.accessibility.accessibleButtonSemantics
 import com.blindnavai.app.ui.components.BlindNavTopBar
+import com.blindnavai.app.ui.components.cardBorderStroke
 import com.blindnavai.app.ui.viewmodel.OfflineReadinessViewModel
 import com.blindnavai.app.utilities.CapabilityCheckItem
 import com.blindnavai.app.utilities.ReadinessState
@@ -62,7 +63,8 @@ fun OfflineReadinessScreen(
     }
 
     Scaffold(
-        topBar = { BlindNavTopBar(title = "Offline Readiness", onBack = onBack) }
+        topBar = { BlindNavTopBar(title = "Offline Readiness", onBack = onBack) },
+        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Column(
             modifier = Modifier

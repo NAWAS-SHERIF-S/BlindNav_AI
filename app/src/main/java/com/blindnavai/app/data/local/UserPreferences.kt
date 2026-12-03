@@ -24,6 +24,7 @@ data class UserPreferences(
     val highContrastMode: Boolean = false,
     val textSizePreference: TextSizePreference = TextSizePreference.NORMAL,
     val announceCooldownMs: Long = SafetyConstants.DEFAULT_ANNOUNCE_COOLDOWN_MS,
+    val wakeWordEnabled: Boolean = true,
     val safetyDisclaimerAccepted: Boolean = false,
     val emergencyContactName: String = "",
     val emergencyContactNumber: String = ""

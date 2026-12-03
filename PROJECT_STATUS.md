@@ -68,6 +68,12 @@
 - [x] Run `./gradlew clean assembleDebug testDebugUnitTest lintDebug assembleDebugAndroidTest assembleRelease` with zero errors (`0` Lint errors / `5` warnings; `43/43` JVM unit tests passing across 18 suites, 0 skipped, 0 failures; `app-debug.apk`: `103,216,180` bytes; `app-release-unsigned.apk`: `95,645,881` bytes)
 - [x] Complete delivery documentation: [README.md](README.md), [MODEL_CARD.md](MODEL_CARD.md), [TEST_REPORT.md](TEST_REPORT.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), [INSTALLATION_GUIDE.md](INSTALLATION_GUIDE.md), and [FINAL_VERIFICATION_REPORT.md](FINAL_VERIFICATION_REPORT.md)
 
+### Phase 7 (V2): Global Voice-First Architecture & Foreground "Hey BlindNav" Wake Word
+- [x] Bundle offline Apache 2.0 Vosk model (`app/src/main/assets/models/vosk-model-small-en-us`, dependency `com.alphacephei:vosk-android:0.3.75`) for foreground-only `"Hey BlindNav"` wake-word detection without looping Android `SpeechRecognizer`
+- [x] Implement centralized `GlobalVoiceAssistant`, `WakeWordDetector`, `AudioFeedbackManager`, `VoiceIntentParser`, `ConversationStateManager`, `VoiceCommandDispatcher`, and `GlobalAssistantViewModel` with assistant states (`Ready`, `Listening`, `Processing`, `Speaking`, `Error`, `MicrophoneUnavailable`), TTS echo suppression, earcon/haptic cues, startup announcement (`"Welcome to BlindNav. I'm ready. Say Hey BlindNav or use the microphone to begin."`), conversational confirmations, and dynamic natural-language destination parsing
+- [x] Wire sticky accessible `GlobalVoiceControlBar` across every screen in `BlindNavNavHost`, add wake-word preference toggle in DataStore / `SettingsScreen`, and include wake-word readiness check in `OfflineReadinessChecker`
+- [x] Add JVM unit tests (`VoiceIntentParserTest`, `ConversationStateManagerTest`, `WakeWordMatcherTest`) and verify `assembleDebug testDebugUnitTest lintDebug assembleDebugAndroidTest` passing (`54/54` unit tests across `21` suites, `0` failures, `0` errors, `0` skipped; `0` Lint errors / `62` warnings; `app-debug.apk`: `175,945,835` bytes; live emulator/device install NOT TESTED — `0` ADB devices attached during build)
+
 ---
 
 ## Known Limitations & Unresolved Issues

@@ -173,6 +173,21 @@ class SettingsViewModel(
         }
     }
 
+    fun setWakeWordEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.repository.updateWakeWordEnabled(enabled)
+            container.ttsManager.speak(
+                if (enabled) {
+                    "Foreground Hey BlindNav wake word enabled."
+                } else {
+                    "Wake word disabled."
+                },
+                SpeechPriority.SYSTEM,
+                forceInterrupt = true
+            )
+        }
+    }
+
     fun setAnnounceCooldownMs(ms: Long) {
         viewModelScope.launch {
             container.repository.updateAnnounceCooldownMs(ms)

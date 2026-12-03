@@ -42,11 +42,13 @@ class LocalStorageAndOfflineInstrumentedTest {
     }
 
     @After
-    fun tearDown() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        context.deleteDatabase(testDbName)
-        UserPreferencesRepository(context).clearAll()
-        TempStorageCleaner.clearTemporaryCaches(context)
+    fun tearDown() {
+        runBlocking {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            context.deleteDatabase(testDbName)
+            UserPreferencesRepository(context).clearAll()
+            TempStorageCleaner.clearTemporaryCaches(context)
+        }
     }
 
     @Test

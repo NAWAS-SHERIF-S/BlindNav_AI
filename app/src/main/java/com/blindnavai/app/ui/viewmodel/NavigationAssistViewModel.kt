@@ -4,9 +4,10 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.blindnavai.app.audio.SpeechPriority
+import com.blindnavai.app.audio.AssistiveAudioCategory
 import com.blindnavai.app.camera.CameraSessionStatus
 import com.blindnavai.app.camera.SharedCameraManager
+import com.blindnavai.app.location.RoutePreviewState
 import com.blindnavai.app.ml.DetectedObstacle
 import com.blindnavai.app.ml.DetectorDelegate
 import com.blindnavai.app.ml.DetectorStatus
@@ -14,16 +15,19 @@ import com.blindnavai.app.ml.FrameQualityAnalyzer
 import com.blindnavai.app.ml.FrameRateCalculator
 import com.blindnavai.app.navigation.CameraHealthState
 import com.blindnavai.app.navigation.HapticTriggerMode
-import com.blindnavai.app.navigation.NavigationEngine
 import com.blindnavai.app.navigation.NavigationEngineConfig
+import com.blindnavai.app.navigation.ObstacleAwarenessEngine
 import com.blindnavai.app.utilities.AppContainer
 import com.blindnavai.app.utilities.CooldownTracker
 import com.blindnavai.app.utilities.SafetyConstants
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -42,28 +46,40 @@ data class NavigationUiState(
     val sourceImageHeight: Int = 0,
     val activeDelegate: DetectorDelegate = DetectorDelegate.CPU,
     val confidenceThreshold: Float = SafetyConstants.DEFAULT_OBSTACLE_CONFIDENCE,
+    val isPredictionStale: Boolean = false,
     val errorMessage: String? = null
 )
 
+/**
+ * MVVM ViewModel for Live Object Detection, delegating detection processing to
+ * [ObstacleAwarenessEngine] and speech arbitration to [AudioPriorityManager].
+ * Logically independent from map/route safety assertions.
+ */
 class NavigationAssistViewModel(
     private val container: AppContainer
 ) : ViewModel() {
 
     companion object {
         const val CAMERA_OWNER_ID = "navigation_assistant"
-        private const val STALE_FRAME_THRESHOLD_MS = 3500L
+        private const val STALE_FRAME_THRESHOLD_MS = ObstacleAwarenessEngine.STALE_PREDICTION_THRESHOLD_MS
     }
 
     val sharedCameraManager: SharedCameraManager = container.sharedCameraManager
     val cameraStatus: StateFlow<CameraSessionStatus> = sharedCameraManager.sessionStatus
     val detectorStatus: StateFlow<DetectorStatus> = container.obstacleDetector.status
 
-    private val navigationEngine = NavigationEngine()
+    val activeRoutePreview: StateFlow<RoutePreviewState?> =
+        container.navigationSessionManager.sessionState
+            .map { it.activeRoutePreview }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val obstacleEngine = container.obstacleAwarenessEngine
+    private val audioPriorityManager = container.audioPriorityManager
     private val frameRateCalculator = FrameRateCalculator()
     private val logCooldownTracker = CooldownTracker()
 
     private val _uiState = MutableStateFlow(
-        NavigationUiState(isMuted = container.ttsManager.isMuted.value)
+        NavigationUiState(isMuted = audioPriorityManager.isNavigationMuted.value)
     )
     val uiState: StateFlow<NavigationUiState> = _uiState.asStateFlow()
 
@@ -77,7 +93,7 @@ class NavigationAssistViewModel(
     private var lastFrameReceivedUptimeMs: Long = 0L
 
     init {
-        navigationEngine.setMuted(container.ttsManager.isMuted.value)
+        obstacleEngine.setMuted(audioPriorityManager.isNavigationMuted.value)
 
         viewModelScope.launch {
             container.repository.userPreferences.collect { prefs ->
@@ -97,8 +113,8 @@ class NavigationAssistViewModel(
         }
 
         viewModelScope.launch {
-            container.ttsManager.isMuted.collect { muted ->
-                navigationEngine.setMuted(muted)
+            audioPriorityManager.isNavigationMuted.collect { muted ->
+                obstacleEngine.setMuted(muted)
                 _uiState.update { it.copy(isMuted = muted) }
             }
         }
@@ -111,6 +127,7 @@ class NavigationAssistViewModel(
                         _uiState.update {
                             it.copy(
                                 cameraHealth = CameraHealthState.OK,
+                                isPredictionStale = false,
                                 errorMessage = null
                             )
                         }
@@ -118,7 +135,7 @@ class NavigationAssistViewModel(
 
                     is CameraSessionStatus.Unavailable,
                     is CameraSessionStatus.Error -> {
-                        val announcement = navigationEngine.onCameraUnavailable(
+                        val announcement = obstacleEngine.onCameraUnavailable(
                             timestampMs = SystemClock.uptimeMillis()
                         )
                         val detail = when (status) {
@@ -135,9 +152,9 @@ class NavigationAssistViewModel(
                             )
                         }
                         if (announcement != null) {
-                            container.ttsManager.speak(
+                            audioPriorityManager.speak(
                                 text = announcement.text,
-                                priority = announcement.priority,
+                                category = AssistiveAudioCategory.URGENT_NOTIFICATION,
                                 forceInterrupt = true
                             )
                             announcement.hapticPattern?.let { container.hapticFeedbackManager.vibrate(it) }
@@ -149,31 +166,35 @@ class NavigationAssistViewModel(
             }
         }
 
-        // Watchdog detecting stale/stalled camera input while Active
+        // Watchdog detecting stale/stalled camera input or stale ML predictions
         viewModelScope.launch {
             while (isActive) {
                 delay(1500L)
                 if (_uiState.value.isScanningActive &&
-                    cameraStatus.value is CameraSessionStatus.Active &&
-                    lastFrameReceivedUptimeMs > 0L
+                    cameraStatus.value is CameraSessionStatus.Active
                 ) {
-                    val elapsed = SystemClock.uptimeMillis() - lastFrameReceivedUptimeMs
-                    if (elapsed > STALE_FRAME_THRESHOLD_MS) {
-                        val staleAlert = navigationEngine.onCameraStale(SystemClock.uptimeMillis())
+                    val now = SystemClock.uptimeMillis()
+                    val staleAlert = if (lastFrameReceivedUptimeMs > 0L &&
+                        (now - lastFrameReceivedUptimeMs) > STALE_FRAME_THRESHOLD_MS
+                    ) {
+                        obstacleEngine.evaluateStaleness(now, STALE_FRAME_THRESHOLD_MS)
+                    } else {
+                        null
+                    }
+                    if (staleAlert != null) {
                         _uiState.update {
                             it.copy(
                                 cameraHealth = CameraHealthState.STALE,
-                                primaryAlertText = "Camera input appears stalled. Check camera view."
+                                isPredictionStale = true,
+                                primaryAlertText = "Camera predictions are stale. Check that the camera is active."
                             )
                         }
-                        if (staleAlert != null) {
-                            container.ttsManager.speak(
-                                text = staleAlert.text,
-                                priority = staleAlert.priority,
-                                forceInterrupt = true
-                            )
-                            staleAlert.hapticPattern?.let { container.hapticFeedbackManager.vibrate(it) }
-                        }
+                        audioPriorityManager.speak(
+                            text = staleAlert.text,
+                            category = AssistiveAudioCategory.URGENT_NOTIFICATION,
+                            forceInterrupt = true
+                        )
+                        staleAlert.hapticPattern?.let { container.hapticFeedbackManager.vibrate(it) }
                     }
                 }
             }
@@ -182,39 +203,37 @@ class NavigationAssistViewModel(
 
     fun startNavigation() {
         if (_uiState.value.isScanningActive) return
-        navigationEngine.start()
+        obstacleEngine.start()
         lastFrameReceivedUptimeMs = SystemClock.uptimeMillis()
         _uiState.update {
             it.copy(
                 isScanningActive = true,
-                primaryAlertText = "Navigation assistant started.",
+                isPredictionStale = false,
+                primaryAlertText = "Object awareness started.",
                 errorMessage = null
             )
         }
-        container.ttsManager.speak(
-            text = "Navigation assistant started.",
-            priority = SpeechPriority.SYSTEM,
-            forceInterrupt = true
+        audioPriorityManager.speak(
+            text = "Object awareness started.",
+            category = AssistiveAudioCategory.USER_CONTROL,
+            forceInterrupt = true,
+            bypassMute = true
         )
     }
 
     fun stopNavigation() {
         if (!_uiState.value.isScanningActive) return
-        navigationEngine.stop()
+        obstacleEngine.stop()
         frameRateCalculator.reset()
         _uiState.update {
             it.copy(
                 isScanningActive = false,
                 obstacles = emptyList(),
                 processedFps = 0f,
-                primaryAlertText = "Navigation assistant stopped."
+                primaryAlertText = "Object awareness stopped."
             )
         }
-        container.ttsManager.speak(
-            text = "Navigation assistant stopped.",
-            priority = SpeechPriority.SYSTEM,
-            forceInterrupt = true
-        )
+        audioPriorityManager.stopAllAudio(spokenConfirmation = "Object awareness stopped.")
     }
 
     fun toggleScanning() {
@@ -227,53 +246,57 @@ class NavigationAssistViewModel(
 
     fun toggleMute() {
         val nextMuted = !_uiState.value.isMuted
-        container.ttsManager.setMuted(nextMuted)
-        navigationEngine.setMuted(nextMuted)
+        audioPriorityManager.setNavigationMuted(nextMuted)
+        obstacleEngine.setMuted(nextMuted)
         _uiState.update { it.copy(isMuted = nextMuted) }
         if (!nextMuted) {
-            container.ttsManager.speak(
-                text = "Navigation voice unmuted.",
-                priority = SpeechPriority.SYSTEM,
-                forceInterrupt = true
+            audioPriorityManager.speak(
+                text = "Obstacle awareness audio resumed.",
+                category = AssistiveAudioCategory.USER_CONTROL,
+                forceInterrupt = true,
+                bypassMute = true
             )
         }
     }
 
     fun repeatLastAnnouncement() {
-        val last = navigationEngine.getLastAnnouncementText()
+        val last = obstacleEngine.getLastAnnouncementText()
             .ifBlank { container.ttsManager.lastSpokenText.value }
         if (last.isBlank()) {
-            container.ttsManager.speak(
+            audioPriorityManager.speak(
                 text = "No previous announcement to repeat.",
-                priority = SpeechPriority.SYSTEM,
+                category = AssistiveAudioCategory.ASSISTANT_RESPONSE,
                 forceInterrupt = true,
                 bypassMute = true
             )
             return
         }
-        container.ttsManager.speak(
+        audioPriorityManager.speak(
             text = last,
-            priority = SpeechPriority.NAVIGATION,
+            category = AssistiveAudioCategory.URGENT_NOTIFICATION,
             forceInterrupt = true,
             bypassMute = true
         )
     }
 
-    fun toggleTorch() {
+    fun toggleTorch(explicitEnabled: Boolean? = null) {
         val currentTorch = (cameraStatus.value as? CameraSessionStatus.Active)?.isTorchEnabled == true
-        sharedCameraManager.setTorchEnabled(CAMERA_OWNER_ID, !currentTorch)
+        val target = explicitEnabled ?: !currentTorch
+        sharedCameraManager.setTorchEnabled(CAMERA_OWNER_ID, target)
             .onSuccess { enabled ->
-                container.ttsManager.speak(
+                audioPriorityManager.speak(
                     text = if (enabled) "Flashlight turned on." else "Flashlight turned off.",
-                    priority = SpeechPriority.SYSTEM,
-                    forceInterrupt = true
+                    category = AssistiveAudioCategory.USER_CONTROL,
+                    forceInterrupt = true,
+                    bypassMute = true
                 )
             }
             .onFailure { error ->
-                container.ttsManager.speak(
+                audioPriorityManager.speak(
                     text = error.message ?: "Flashlight unavailable.",
-                    priority = SpeechPriority.SYSTEM,
-                    forceInterrupt = true
+                    category = AssistiveAudioCategory.ASSISTANT_RESPONSE,
+                    forceInterrupt = true,
+                    bypassMute = true
                 )
             }
     }
@@ -304,7 +327,7 @@ class NavigationAssistViewModel(
             result.onSuccess { analysis ->
                 val completionMs = SystemClock.uptimeMillis()
                 val fps = frameRateCalculator.recordFrameAndGetFps(completionMs)
-                val decision = navigationEngine.processDetections(
+                val decision = obstacleEngine.processDetections(
                     detections = analysis.obstacles,
                     frameQuality = frameQuality.status,
                     timestampMs = completionMs,
@@ -315,7 +338,7 @@ class NavigationAssistViewModel(
                     it.copy(
                         obstacles = decision.stableObstacles,
                         primaryAlertText = decision.statusText,
-                        lastAnnouncementText = navigationEngine.getLastAnnouncementText(),
+                        lastAnnouncementText = obstacleEngine.getLastAnnouncementText(),
                         cameraHealth = decision.cameraHealth,
                         inferenceTimeMs = analysis.inferenceTimeMs,
                         processedFps = fps,
@@ -323,6 +346,7 @@ class NavigationAssistViewModel(
                         sourceImageWidth = analysis.imageWidth,
                         sourceImageHeight = analysis.imageHeight,
                         activeDelegate = analysis.delegateUsed,
+                        isPredictionStale = false,
                         errorMessage = null
                     )
                 }
@@ -332,10 +356,15 @@ class NavigationAssistViewModel(
                 }
 
                 decision.announcementToSpeak?.let { announcement ->
-                    container.ttsManager.speak(
+                    val category = if (announcement.obstacle != null) {
+                        AssistiveAudioCategory.URGENT_NOTIFICATION
+                    } else {
+                        AssistiveAudioCategory.ASSISTANT_RESPONSE
+                    }
+                    audioPriorityManager.speak(
                         text = announcement.text,
-                        priority = announcement.priority,
-                        forceInterrupt = announcement.priority == SpeechPriority.CRITICAL_SAFETY
+                        category = category,
+                        forceInterrupt = category == AssistiveAudioCategory.URGENT_NOTIFICATION
                     )
                 }
 
@@ -365,14 +394,19 @@ class NavigationAssistViewModel(
 
     fun speakMessage(message: String) {
         _uiState.update { it.copy(errorMessage = message) }
-        container.ttsManager.speak(message, SpeechPriority.SYSTEM, forceInterrupt = true)
+        audioPriorityManager.speak(
+            text = message,
+            category = AssistiveAudioCategory.ASSISTANT_RESPONSE,
+            forceInterrupt = true,
+            bypassMute = true
+        )
     }
 
     override fun onCleared() {
         super.onCleared()
         sharedCameraManager.release(CAMERA_OWNER_ID)
         container.obstacleDetector.close()
-        navigationEngine.reset()
+        obstacleEngine.reset()
         frameRateCalculator.reset()
         container.ttsManager.resetCooldowns()
     }

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.blindnavai.app.accessibility.accessibleButtonSemantics
 import com.blindnavai.app.audio.SpeechPriority
 import com.blindnavai.app.ui.components.BlindNavTopBar
+import com.blindnavai.app.ui.components.cardBorderStroke
 import com.blindnavai.app.utilities.TempStorageCleaner
 
 @Composable
@@ -57,10 +58,11 @@ fun PrivacyScreen(
     val privacySpeech = buildString {
         append("BlindNav AI Privacy Information. ")
         append("No account, login, cloud storage, or analytics tracking is used. ")
-        append("BlindNav AI does not request the Android Internet permission. ")
+        append("Object detection, OCR text reading, wake-word detection, Text to Speech, and offline compass work without internet. ")
+        append("Internet access is used only on demand when you open the embedded Google Map or request a destination search or walking route preview. ")
         append("Camera frames from navigation and reading are processed strictly on your device in temporary memory and recycled immediately; zero photos are kept permanently without your consent. ")
         append("Reading history, saved destinations, emergency contacts, and preferences stay locally on your device until you delete them. ")
-        append("Location is checked only while you open GPS Navigation or Emergency Assistance, and is never tracked in the background or uploaded.")
+        append("Location is checked only while you open Map and Directions or Emergency Assistance, and is never tracked in the background or uploaded.")
     }
 
     if (showClearConfirm) {
@@ -97,7 +99,8 @@ fun PrivacyScreen(
     }
 
     Scaffold(
-        topBar = { BlindNavTopBar(title = "Privacy & Data", onBack = onBack) }
+        topBar = { BlindNavTopBar(title = "Privacy & Data", onBack = onBack) },
+        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -138,8 +141,8 @@ fun PrivacyScreen(
             }
 
             PrivacySection(
-                title = "1. No Background Tracking & Zero Internet Permission",
-                body = "BlindNav AI does not request the Android INTERNET permission, uses no advertising or telemetry SDKs, and requires no login. Object detection (EfficientDet-Lite0) and text reading (ML Kit OCR v2 Latin-script) run locally on your device."
+                title = "1. No Background Tracking & On-Demand Map Network Only",
+                body = "BlindNav AI uses no login, advertising, or analytics SDKs. Object detection (EfficientDet-Lite0), text reading (ML Kit OCR v2), and the foreground Hey BlindNav wake-word model run locally on your device. Internet access is used only on-demand for Google Maps SDK tiles, Google Places destination resolution, and walking route previews through your configured Routes API proxy under Google Maps Platform Terms and Privacy Policy."
             )
 
             PrivacySection(

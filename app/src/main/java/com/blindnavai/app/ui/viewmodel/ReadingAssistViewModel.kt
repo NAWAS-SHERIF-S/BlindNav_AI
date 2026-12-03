@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.blindnavai.app.accessibility.HapticPattern
+import com.blindnavai.app.audio.AssistiveAudioCategory
 import com.blindnavai.app.audio.ReadingPlaybackState
 import com.blindnavai.app.audio.SpeechPriority
 import com.blindnavai.app.audio.TtsLanguageStatus
@@ -200,11 +201,11 @@ class ReadingAssistViewModel(
                         }
                         container.hapticFeedbackManager.vibrate(HapticPattern.CONFIRMATION)
                         if (autoReadEnabled) {
-                            container.ttsManager.speakDocument(text, bypassMute = false)
+                            container.audioPriorityManager.speakDocument(text, bypassMute = false)
                         } else {
-                            container.ttsManager.speak(
+                            container.audioPriorityManager.speak(
                                 "Scan complete. Found ${recognized.blocks.size} text blocks. Tap Read Aloud to listen.",
-                                SpeechPriority.READING,
+                                AssistiveAudioCategory.ASSISTANT_RESPONSE,
                                 forceInterrupt = true
                             )
                         }
@@ -229,15 +230,15 @@ class ReadingAssistViewModel(
     fun readAloud() {
         val text = _uiState.value.recognizedText
         if (text.isBlank()) {
-            container.ttsManager.speak(
+            container.audioPriorityManager.speak(
                 "No recognized text yet. Capture a document or import an image.",
-                SpeechPriority.SYSTEM,
+                AssistiveAudioCategory.ASSISTANT_RESPONSE,
                 forceInterrupt = true,
                 bypassMute = true
             )
             return
         }
-        container.ttsManager.speakDocument(text, bypassMute = true)
+        container.audioPriorityManager.speakDocument(text, bypassMute = true)
     }
 
     fun pauseReading() {
@@ -277,9 +278,10 @@ class ReadingAssistViewModel(
         }
     }
 
-    fun toggleTorch() {
+    fun toggleTorch(explicitEnabled: Boolean? = null) {
         val currentTorch = (cameraStatus.value as? CameraSessionStatus.Active)?.isTorchEnabled == true
-        sharedCameraManager.setTorchEnabled(CAMERA_OWNER_ID, !currentTorch)
+        val target = explicitEnabled ?: !currentTorch
+        sharedCameraManager.setTorchEnabled(CAMERA_OWNER_ID, target)
             .onSuccess { enabled ->
                 container.ttsManager.speak(
                     text = if (enabled) "Flashlight turned on." else "Flashlight turned off.",

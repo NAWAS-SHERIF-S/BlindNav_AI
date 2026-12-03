@@ -157,6 +157,32 @@ object OfflineReadinessEvaluator {
         }
     }
 
+    fun evaluateWakeWordModel(
+        assetExists: Boolean,
+        wakeWordEnabled: Boolean
+    ): CapabilityCheckItem {
+        return when {
+            !assetExists -> CapabilityCheckItem(
+                id = "wake_word",
+                title = "Offline Wake Word (\"Hey BlindNav\")",
+                state = ReadinessState.UNAVAILABLE,
+                detail = "Bundled Vosk wake-word model (${SafetyConstants.VOSK_WAKE_MODEL_ASSET}) is missing."
+            )
+            !wakeWordEnabled -> CapabilityCheckItem(
+                id = "wake_word",
+                title = "Offline Wake Word (\"Hey BlindNav\")",
+                state = ReadinessState.LIMITED,
+                detail = "Bundled Vosk model verified offline, but wake-word listening is disabled in Settings."
+            )
+            else -> CapabilityCheckItem(
+                id = "wake_word",
+                title = "Offline Wake Word (\"Hey BlindNav\")",
+                state = ReadinessState.READY,
+                detail = "On-device Vosk wake-word model verified offline. Foreground-only detection active when enabled."
+            )
+        }
+    }
+
     fun evaluateGpsAndRouting(
         hasLocationPermission: Boolean,
         isGpsProviderEnabled: Boolean,
@@ -225,6 +251,12 @@ object OfflineReadinessChecker {
             isNetworkConnected = isOnline
         )
 
+        // 4b. Verify bundled Vosk wake-word model ("Hey BlindNav")
+        val wakeWordItem = verifyBundledWakeWordAsset(
+            context = context,
+            wakeWordEnabled = container.globalVoiceAssistant.wakeWordEnabled.value
+        )
+
         // 5. Verify GPS, Compass, and External Routing capability
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
         val gpsEnabled = runCatching {
@@ -243,10 +275,10 @@ object OfflineReadinessChecker {
             id = "local_storage",
             title = "Temporary Image Storage & Zero Background Tracking",
             state = ReadinessState.READY,
-            detail = "No INTERNET permission requested by BlindNav AI. Temporary capture cache: $tempBytes bytes. All history, destinations, and contacts are stored locally."
+            detail = "No account or background tracking. Internet is used only on-demand for Google Maps tiles, Places search, and configured Routes proxy lookups. Temporary capture cache: $tempBytes bytes."
         )
 
-        val items = listOf(modelItem, ocrItem, ttsItem, speechItem, gpsItem, privacyItem)
+        val items = listOf(modelItem, ocrItem, ttsItem, wakeWordItem, speechItem, gpsItem, privacyItem)
         val readyCount = items.count { it.state == ReadinessState.READY }
         val networkLabel = if (isOnline) "Online" else "Offline or Airplane Mode"
         val summary = "Offline readiness check complete ($networkLabel). $readyCount of ${items.size} checks ready offline. " +
@@ -286,6 +318,19 @@ object OfflineReadinessChecker {
             actualSha256 = shaHex,
             expectedSha256 = SafetyConstants.EFFICIENTDET_MODEL_SHA256,
             detectorStatus = detectorStatus
+        )
+    }
+
+    private fun verifyBundledWakeWordAsset(
+        context: Context,
+        wakeWordEnabled: Boolean
+    ): CapabilityCheckItem {
+        val assetExists = runCatching {
+            context.assets.open("${SafetyConstants.VOSK_WAKE_MODEL_ASSET}/uuid").use { it.read() != -1 }
+        }.getOrDefault(false)
+        return OfflineReadinessEvaluator.evaluateWakeWordModel(
+            assetExists = assetExists,
+            wakeWordEnabled = wakeWordEnabled
         )
     }
 

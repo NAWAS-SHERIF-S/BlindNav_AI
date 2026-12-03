@@ -22,6 +22,11 @@ build/
 
 # Local configuration file (sdk path, etc)
 local.properties
+.env
+.env.*
+routes-proxy/.env
+routes-proxy/.env.*
+routes-proxy/node_modules/
 
 # Android Studio / IntelliJ IDEA
 *.iml

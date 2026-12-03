@@ -13,16 +13,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Share
@@ -54,6 +58,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +75,8 @@ import com.blindnavai.app.location.LocationAvailabilityState
 import com.blindnavai.app.ui.components.BlindNavTopBar
 import com.blindnavai.app.ui.components.EmergencyActionButton
 import com.blindnavai.app.ui.components.PermissionNoticeBlock
+import com.blindnavai.app.ui.components.StatusBadgeChip
+import com.blindnavai.app.ui.components.cardBorderStroke
 import com.blindnavai.app.ui.viewmodel.EmergencyAssistViewModel
 import com.blindnavai.app.utilities.LocationFreshness
 import com.blindnavai.app.utilities.PermissionEvaluator
@@ -222,23 +230,24 @@ fun EmergencyAssistScreen(
     }
 
     Scaffold(
-        topBar = { BlindNavTopBar(title = "Emergency Assistance", onBack = onBack) }
+        topBar = { BlindNavTopBar(title = "Emergency Assistance", onBack = onBack) },
+        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Large accessible primary Emergency Assistance button
+            // Primary Red Emergency CTA (Red reserved strictly for Emergency actions)
             val primaryContact = contacts.firstOrNull { it.isPrimary } ?: contacts.firstOrNull()
             Button(
                 onClick = { viewModel.requestPrimaryEmergencyAssistance(hasTelephony) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 86.dp)
+                    .heightIn(min = 88.dp)
                     .accessibleButtonSemantics(
                         if (primaryContact != null) {
                             "Request emergency assistance with primary contact ${primaryContact.name}. Confirmation dialog will open."
@@ -246,7 +255,7 @@ fun EmergencyAssistScreen(
                             "Request emergency assistance and share location. Confirmation dialog will open."
                         }
                     ),
-                shape = MaterialTheme.shapes.medium,
+                shape = MaterialTheme.shapes.large,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
@@ -261,7 +270,7 @@ fun EmergencyAssistScreen(
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = null,
-                        modifier = Modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -289,39 +298,61 @@ fun EmergencyAssistScreen(
                         .semantics { liveRegion = LiveRegionMode.Assertive },
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke(isEmphasized = true)
                 ) {
                     Text(
                         text = status,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(12.dp)
+                        modifier = Modifier.padding(14.dp)
                     )
                 }
             }
 
-            // Location Status & Freshness Card
+            // Location Freshness Card
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface,
+                color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = cardBorderStroke()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Current GPS & Share Status",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.semantics { heading() }
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Current GPS & Share Status",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.semantics { heading() }
+                        )
+                        StatusBadgeChip(
+                            label = when (freshness.freshness) {
+                                LocationFreshness.CURRENT -> "Fresh GPS"
+                                LocationFreshness.OUTDATED -> "Outdated GPS"
+                                LocationFreshness.UNAVAILABLE -> "No GPS Fix"
+                            },
+                            icon = if (freshness.freshness == LocationFreshness.CURRENT) {
+                                Icons.Default.CheckCircle
+                            } else {
+                                Icons.Default.ErrorOutline
+                            },
+                            isAccent = freshness.freshness == LocationFreshness.CURRENT,
+                            isError = freshness.freshness == LocationFreshness.OUTDATED
+                        )
+                    }
+
                     Text(
                         text = freshness.statusSummary,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium
                     )
+
                     if (location != null) {
                         val loc = location!!
                         Text(
@@ -338,9 +369,9 @@ fun EmergencyAssistScreen(
 
                     if (freshness.freshness == LocationFreshness.OUTDATED) {
                         Text(
-                            text = "Warning: This GPS fix is outdated. Enable GPS or move to an open area for a fresh fix before sharing.",
+                            text = "Warning: This GPS fix is outdated. Move to an open area for a fresh fix before sharing.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
 
@@ -351,7 +382,7 @@ fun EmergencyAssistScreen(
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
                                 .accessibleButtonSemantics("Open device location settings"),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            border = cardBorderStroke()
                         ) {
                             Text("Enable GPS in Location Settings")
                         }
@@ -363,7 +394,7 @@ fun EmergencyAssistScreen(
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
                             .accessibleButtonSemantics("Speak current GPS coordinates and freshness status"),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        border = cardBorderStroke()
                     ) {
                         Icon(Icons.Default.Explore, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
@@ -381,17 +412,16 @@ fun EmergencyAssistScreen(
                     )
                 } else {
                     PermissionNoticeBlock(
-                        message = "Location permission is needed to attach GPS coordinates and a Maps link when sharing.",
+                        message = "Location permission lets BlindNav attach GPS coordinates and a Maps link when sharing.",
                         actionLabel = "Grant Location Permission",
                         onRequestPermission = { locationLauncher.launch(PermissionHelper.LOCATION_PERMISSIONS) }
                     )
                 }
             }
 
-            // Secondary Emergency Actions (Confirmation Required)
             EmergencyActionButton(
                 title = "Speak Distress Alert Aloud",
-                subtitle = "Announces distress message & location status after confirmation",
+                subtitle = "Announces distress message & location after confirmation",
                 icon = Icons.AutoMirrored.Filled.VolumeUp,
                 onClick = { viewModel.requestSpeakDistressAlert() }
             )
@@ -403,6 +433,7 @@ fun EmergencyAssistScreen(
                         .fillMaxWidth()
                         .heightIn(min = 60.dp)
                         .accessibleButtonSemantics("Open phone dialer for emergency number 112 after confirmation"),
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
@@ -417,11 +448,11 @@ fun EmergencyAssistScreen(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke()
                 ) {
                     Text(
                         text = "Phone dialing is unavailable because this device does not support cellular telephony.",
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(14.dp)
                     )
                 }
@@ -433,16 +464,16 @@ fun EmergencyAssistScreen(
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
                     .accessibleButtonSemantics("Share location message via Android share sheet after confirmation"),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
+                border = cardBorderStroke()
             ) {
                 Icon(Icons.Default.Share, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Share Location via System Sheet", style = MaterialTheme.typography.labelLarge)
             }
 
-            HorizontalDivider()
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            // Trusted Emergency Contacts CRUD Section
+            // Trusted Emergency Contacts CRUD
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -474,7 +505,7 @@ fun EmergencyAssistScreen(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke()
                 ) {
                     Text(
                         text = "No trusted emergency contacts saved yet. Tap 'Add Contact' to store contacts locally on this device.",
@@ -488,14 +519,11 @@ fun EmergencyAssistScreen(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surface,
                         shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(
-                            width = if (contact.isPrimary) 2.dp else 1.dp,
-                            color = MaterialTheme.colorScheme.outline
-                        )
+                        border = cardBorderStroke(isEmphasized = contact.isPrimary)
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -531,7 +559,8 @@ fun EmergencyAssistScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (contact.isPrimary) Icons.Default.Star else Icons.Default.StarBorder,
-                                        contentDescription = "Primary contact"
+                                        contentDescription = "Primary contact",
+                                        tint = if (contact.isPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
 
@@ -584,7 +613,7 @@ fun EmergencyAssistScreen(
                                         .weight(1f)
                                         .heightIn(min = 50.dp)
                                         .accessibleButtonSemantics("Compose SMS with location for ${contact.name}"),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                                    border = cardBorderStroke()
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.Message, contentDescription = null)
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -598,7 +627,7 @@ fun EmergencyAssistScreen(
 
             Text(
                 text = "BlindNav AI never sends SMS silently, places automatic calls, or uploads your location. You confirm and send every call or message directly in your phone or messaging app.",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -649,17 +678,27 @@ private fun ContactEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .toggleable(
+                            value = isPrimary,
+                            role = Role.Switch,
+                            onValueChange = { isPrimary = it }
+                        )
+                        .semantics(mergeDescendants = true) {},
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = "Primary Emergency Contact",
-                        style = MaterialTheme.typography.bodyLarge
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
                     )
                     Switch(
                         checked = isPrimary,
-                        onCheckedChange = { isPrimary = it }
+                        onCheckedChange = null,
+                        modifier = Modifier.clearAndSetSemantics {}
                     )
                 }
             }

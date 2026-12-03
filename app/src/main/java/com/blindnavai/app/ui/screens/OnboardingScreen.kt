@@ -3,7 +3,6 @@ package com.blindnavai.app.ui.screens
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,7 +16,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.blindnavai.app.accessibility.accessibleButtonSemantics
 import com.blindnavai.app.ui.components.BlindNavTopBar
+import com.blindnavai.app.ui.components.cardBorderStroke
 import com.blindnavai.app.utilities.PermissionHelper
 import com.blindnavai.app.utilities.SafetyConstants
 
@@ -62,29 +68,51 @@ fun OnboardingScreen(
     }
 
     Scaffold(
-        topBar = { BlindNavTopBar(title = "Welcome to BlindNav AI") }
+        topBar = { BlindNavTopBar(title = "Welcome to BlindNav") },
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.background,
+                border = cardBorderStroke()
+            ) {
+                Button(
+                    onClick = onCompleteOnboarding,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .heightIn(min = 56.dp)
+                        .accessibleButtonSemantics("I understand safety notice, open Home dashboard")
+                ) {
+                    Text(
+                        text = "I Understand — Continue",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "Offline assistive navigation and text reading. No account or login required.",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground
+                text = "Hands-free object alerts, printed text reading, map guidance, and emergency tools built for accessible everyday use.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             OutlinedButton(
                 onClick = onReadDisclaimerAloud,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
+                    .heightIn(min = 54.dp)
                     .accessibleButtonSemantics("Read safety notice and introduction aloud"),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = cardBorderStroke(isEmphasized = true)
             ) {
                 Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
@@ -95,21 +123,32 @@ fun OnboardingScreen(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = cardBorderStroke()
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Safety Notice",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.semantics { heading() }
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Shield,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Assistive Safety Notice",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.semantics { heading() }
+                        )
+                    }
                     Text(
                         text = SafetyConstants.FULL_DISCLAIMER,
-                        style = MaterialTheme.typography.bodyLarge
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -118,29 +157,42 @@ fun OnboardingScreen(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = cardBorderStroke()
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Device Permissions",
-                        style = MaterialTheme.typography.titleLarge,
+                        text = "Permissions",
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.semantics { heading() }
                     )
-                    PermissionStatusRow("Camera (Obstacle & Text scanning)", cameraGranted)
-                    HorizontalDivider()
-                    PermissionStatusRow("Microphone (Requested only on Push-to-Talk)", audioGranted)
-                    HorizontalDivider()
-                    PermissionStatusRow("Location (Offline GPS & Compass)", locationGranted)
+                    PermissionStatusRow(
+                        icon = Icons.Default.CameraAlt,
+                        label = "Camera — Obstacle & text scanning",
+                        granted = cameraGranted
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    PermissionStatusRow(
+                        icon = Icons.Default.Mic,
+                        label = "Microphone — Voice commands & Hey BlindNav",
+                        granted = audioGranted
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    PermissionStatusRow(
+                        icon = Icons.Default.LocationOn,
+                        label = "Location — GPS directions & compass",
+                        granted = locationGranted
+                    )
 
                     OutlinedButton(
                         onClick = {
                             permissionsLauncher.launch(
                                 arrayOf(
                                     Manifest.permission.CAMERA,
+                                    Manifest.permission.RECORD_AUDIO,
                                     Manifest.permission.ACCESS_FINE_LOCATION,
                                     Manifest.permission.ACCESS_COARSE_LOCATION
                                 )
@@ -149,34 +201,36 @@ fun OnboardingScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
-                            .accessibleButtonSemantics("Grant camera and location permissions"),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            .accessibleButtonSemantics("Grant camera, microphone, and location permissions"),
+                        border = cardBorderStroke()
                     ) {
-                        Text("Grant Camera & Location Permissions", style = MaterialTheme.typography.labelLarge)
+                        Text("Grant Permissions", style = MaterialTheme.typography.labelLarge)
                     }
                 }
-            }
-
-            Button(
-                onClick = onCompleteOnboarding,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 60.dp)
-                    .accessibleButtonSemantics("I understand safety notice, continue to Home dashboard")
-            ) {
-                Text("I Understand — Open Home Dashboard", style = MaterialTheme.typography.titleMedium)
             }
         }
     }
 }
 
 @Composable
-private fun PermissionStatusRow(label: String, granted: Boolean) {
+private fun PermissionStatusRow(
+    icon: ImageVector,
+    label: String,
+    granted: Boolean
+) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
@@ -184,14 +238,12 @@ private fun PermissionStatusRow(label: String, granted: Boolean) {
         )
         Spacer(modifier = Modifier.width(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (granted) {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = "Granted",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-            }
+            Icon(
+                imageVector = if (granted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = if (granted) "Granted" else "Not set",
                 style = MaterialTheme.typography.labelLarge,

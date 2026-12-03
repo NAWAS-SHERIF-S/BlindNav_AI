@@ -68,11 +68,15 @@ class SpeechRecognitionManager(context: Context) {
     private val _state = MutableStateFlow<VoiceListeningState>(VoiceListeningState.Idle)
     val state: StateFlow<VoiceListeningState> = _state.asStateFlow()
 
+    private val _partialTranscript = MutableStateFlow("")
+    val partialTranscript: StateFlow<String> = _partialTranscript.asStateFlow()
+
     private val _commands = MutableSharedFlow<VoiceCommand>(extraBufferCapacity = 8)
     val commands: SharedFlow<VoiceCommand> = _commands.asSharedFlow()
 
     private var onSessionEndedCallback: (() -> Unit)? = null
     private var onDictationResultCallback: ((String) -> Unit)? = null
+    private var onHypothesesResultCallback: ((List<String>) -> Unit)? = null
 
     fun refreshCapability(): SpeechRecognitionCapability {
         val evaluated = detectCapability()
@@ -97,26 +101,40 @@ class SpeechRecognitionManager(context: Context) {
     }
 
     fun markPreparingMic() {
+        _partialTranscript.value = ""
         _state.value = VoiceListeningState.PreparingMic
     }
 
     fun startPushToTalk(onSessionEnded: () -> Unit = {}) {
-        startInternal(onDictationResult = null, onSessionEnded = onSessionEnded)
+        startInternal(onDictationResult = null, onHypothesesResult = null, onSessionEnded = onSessionEnded)
     }
 
     fun startDictation(
         onDictatedText: (String) -> Unit,
         onSessionEnded: () -> Unit = {}
     ) {
-        startInternal(onDictationResult = onDictatedText, onSessionEnded = onSessionEnded)
+        startInternal(onDictationResult = onDictatedText, onHypothesesResult = null, onSessionEnded = onSessionEnded)
+    }
+
+    fun startConversationalCapture(
+        onHypotheses: (List<String>) -> Unit,
+        onSessionEnded: () -> Unit = {}
+    ) {
+        startInternal(
+            onDictationResult = null,
+            onHypothesesResult = onHypotheses,
+            onSessionEnded = onSessionEnded
+        )
     }
 
     private fun startInternal(
         onDictationResult: ((String) -> Unit)?,
+        onHypothesesResult: ((List<String>) -> Unit)?,
         onSessionEnded: () -> Unit
     ) {
         mainHandler.post {
             onDictationResultCallback = onDictationResult
+            onHypothesesResultCallback = onHypothesesResult
             onSessionEndedCallback = onSessionEnded
             val cap = refreshCapability()
             if (cap == SpeechRecognitionCapability.UNAVAILABLE) {
@@ -124,6 +142,7 @@ class SpeechRecognitionManager(context: Context) {
                     "Speech recognition service is not available on this device."
                 )
                 onDictationResultCallback = null
+                onHypothesesResultCallback = null
                 finishSessionCallback()
                 return@post
             }
@@ -147,10 +166,11 @@ class SpeechRecognitionManager(context: Context) {
                 )
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             }
 
+            _partialTranscript.value = ""
             _state.value = VoiceListeningState.Listening
             runCatching {
                 speechRecognizer?.startListening(intent)
@@ -193,10 +213,12 @@ class SpeechRecognitionManager(context: Context) {
     private fun releaseRecognizerOnMain() {
         runCatching { speechRecognizer?.destroy() }
         speechRecognizer = null
+        _partialTranscript.value = ""
     }
 
     private fun finishSessionCallback() {
         onDictationResultCallback = null
+        onHypothesesResultCallback = null
         val cb = onSessionEndedCallback
         onSessionEndedCallback = null
         cb?.invoke()
@@ -241,7 +263,9 @@ class SpeechRecognitionManager(context: Context) {
             val primaryTranscript = matches.firstOrNull().orEmpty()
             val cap = _capability.value
             val dictationCb = onDictationResultCallback
+            val hypothesesCb = onHypothesesResultCallback
             onDictationResultCallback = null
+            onHypothesesResultCallback = null
             releaseRecognizerOnMain()
             finishSessionCallback()
 
@@ -256,6 +280,12 @@ class SpeechRecognitionManager(context: Context) {
                 return
             }
 
+            if (hypothesesCb != null) {
+                _state.value = VoiceListeningState.Idle
+                hypothesesCb(matches)
+                return
+            }
+
             val parsed = VoiceCommandProcessor.processHypotheses(matches)
             _state.value = VoiceListeningState.Result(
                 transcript = primaryTranscript,
@@ -265,7 +295,16 @@ class SpeechRecognitionManager(context: Context) {
             _commands.tryEmit(parsed)
         }
 
-        override fun onPartialResults(partialResults: Bundle?) = Unit
+        override fun onPartialResults(partialResults: Bundle?) {
+            val partial = partialResults
+                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (partial.isNotEmpty()) {
+                _partialTranscript.value = partial
+            }
+        }
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
     }
 }

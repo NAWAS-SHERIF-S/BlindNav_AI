@@ -1,6 +1,5 @@
 package com.blindnavai.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,8 +32,10 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,13 +46,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.blindnavai.app.accessibility.accessibleButtonSemantics
 import com.blindnavai.app.audio.ReadingPlaybackState
 import com.blindnavai.app.ui.components.BlindNavTopBar
+import com.blindnavai.app.ui.components.cardBorderStroke
 import com.blindnavai.app.ui.viewmodel.HistoryViewModel
+import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
 
 @Composable
 fun HistoryScreen(
     viewModel: HistoryViewModel,
+    voiceSearchQuery: String? = null,
+    voiceSearchSignal: Int = 0,
+    replayLatestSignal: Int = 0,
+    onConsumeSearchSignal: () -> Unit = {},
+    onConsumeReplayLatestSignal: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val readings by viewModel.readingHistory.collectAsStateWithLifecycle()
@@ -59,29 +67,73 @@ fun HistoryScreen(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
+    var pendingReplayLatest by remember { mutableStateOf(false) }
     val dateFormatter = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
 
+    LaunchedEffect(voiceSearchSignal) {
+        if (voiceSearchSignal > 0) {
+            selectedTab = 0
+            viewModel.updateSearchQuery(voiceSearchQuery.orEmpty())
+            onConsumeSearchSignal()
+        }
+    }
+
+    LaunchedEffect(replayLatestSignal) {
+        if (replayLatestSignal > 0) {
+            selectedTab = 0
+            pendingReplayLatest = true
+            onConsumeReplayLatestSignal()
+        }
+    }
+
+    LaunchedEffect(pendingReplayLatest, readings) {
+        if (pendingReplayLatest) {
+            val latest = readings.firstOrNull()
+            if (latest != null) {
+                pendingReplayLatest = false
+                viewModel.speakReading(latest)
+            } else {
+                delay(350L)
+                if (pendingReplayLatest && readings.isEmpty()) {
+                    pendingReplayLatest = false
+                    viewModel.announceEmptyHistory()
+                }
+            }
+        }
+    }
+
     Scaffold(
-        topBar = { BlindNavTopBar(title = "Reading History", onBack = onBack) }
+        topBar = { BlindNavTopBar(title = "Reading History", onBack = onBack) },
+        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            TabRow(selectedTabIndex = selectedTab) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("Scanned Text (${readings.size})") }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("Obstacle Log (${obstacles.size})") }
-                )
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = cardBorderStroke()
+            ) {
+                TabRow(
+                    selectedTabIndex = selectedTab,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.primary
+                ) {
+                    Tab(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        text = { Text("Scanned Text (${readings.size})") }
+                    )
+                    Tab(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        text = { Text("Obstacle Log (${obstacles.size})") }
+                    )
+                }
             }
 
             if (selectedTab == 0) {
@@ -116,7 +168,7 @@ fun HistoryScreen(
                             .fillMaxWidth()
                             .heightIn(min = 50.dp)
                             .accessibleButtonSemantics("Stop reading replay"),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        border = cardBorderStroke()
                     ) {
                         Icon(Icons.Default.Stop, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
@@ -131,7 +183,7 @@ fun HistoryScreen(
                             .fillMaxWidth()
                             .heightIn(min = 50.dp)
                             .accessibleButtonSemantics("Clear all reading history"),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        border = cardBorderStroke()
                     ) {
                         Text("Clear Reading History")
                     }
@@ -139,20 +191,26 @@ fun HistoryScreen(
 
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (readings.isEmpty()) {
                         item {
-                            Text(
-                                text = if (searchQuery.isNotBlank()) {
-                                    "No saved scans match \"$searchQuery\"."
-                                } else {
-                                    "No scanned text saved yet. Use Reading Assistant to scan signs or documents."
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 12.dp)
-                            )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.medium
+                            ) {
+                                Text(
+                                    text = if (searchQuery.isNotBlank()) {
+                                        "No saved scans match \"$searchQuery\"."
+                                    } else {
+                                        "No scanned text saved yet. Use Reading Assistant to scan signs or documents."
+                                    },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
                         }
                     }
                     items(readings, key = { it.id }) { entry ->
@@ -160,15 +218,15 @@ fun HistoryScreen(
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.surface,
                             shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            border = cardBorderStroke(isEmphasized = entry.isFavorite)
                         ) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
                                     text = dateFormatter.format(Date(entry.createdAtEpochMs)),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
@@ -198,7 +256,8 @@ fun HistoryScreen(
                                     ) {
                                         Icon(
                                             imageVector = if (entry.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
-                                            contentDescription = "Favorite"
+                                            contentDescription = "Favorite",
+                                            tint = if (entry.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     IconButton(
@@ -222,7 +281,7 @@ fun HistoryScreen(
                             .fillMaxWidth()
                             .heightIn(min = 50.dp)
                             .accessibleButtonSemantics("Clear all obstacle logs"),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        border = cardBorderStroke()
                     ) {
                         Text("Clear Obstacle Logs")
                     }
@@ -230,16 +289,22 @@ fun HistoryScreen(
 
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (obstacles.isEmpty()) {
                         item {
-                            Text(
-                                text = "No obstacle logs recorded yet.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 12.dp)
-                            )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.medium
+                            ) {
+                                Text(
+                                    text = "No obstacle logs recorded yet.",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
                         }
                     }
                     items(obstacles, key = { it.id }) { log ->
@@ -247,10 +312,10 @@ fun HistoryScreen(
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.surface,
                             shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            border = cardBorderStroke()
                         ) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(

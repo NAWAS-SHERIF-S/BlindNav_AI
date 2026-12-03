@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -7,7 +9,20 @@ plugins {
 
 android {
     namespace = "com.blindnavai.app"
-    compileSdk = 34
+    compileSdk = 36
+
+    val localProps = Properties().apply {
+        val localFile = rootProject.file("local.properties")
+        if (localFile.exists()) {
+            localFile.inputStream().use { load(it) }
+        }
+    }
+    val mapsApiKey = (localProps.getProperty("MAPS_API_KEY") ?: System.getenv("MAPS_API_KEY") ?: "").trim()
+    val placesApiKey = (localProps.getProperty("PLACES_API_KEY") ?: System.getenv("PLACES_API_KEY") ?: mapsApiKey).trim()
+    val routesProxyUrl = (localProps.getProperty("ROUTES_PROXY_URL") ?: System.getenv("ROUTES_PROXY_URL") ?: "").trim()
+
+    fun escapeForBuildConfig(raw: String): String =
+        raw.replace("\\", "\\\\").replace("\"", "\\\"")
 
     defaultConfig {
         applicationId = "com.blindnavai.app"
@@ -16,15 +31,20 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
+        manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey.ifEmpty { "UNCONFIGURED_MAPS_API_KEY" }
+        buildConfigField("boolean", "IS_MAPS_API_KEY_CONFIGURED", (mapsApiKey.isNotEmpty()).toString())
+        buildConfigField("boolean", "IS_PLACES_API_KEY_CONFIGURED", (placesApiKey.isNotEmpty()).toString())
+        buildConfigField("String", "PLACES_API_KEY", "\"${escapeForBuildConfig(placesApiKey)}\"")
+        buildConfigField("String", "ROUTES_PROXY_URL", "\"${escapeForBuildConfig(routesProxyUrl)}\"")
+        buildConfigField("boolean", "IS_ROUTES_PROXY_CONFIGURED", (routesProxyUrl.isNotEmpty()).toString())
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
         ndk {
-            // MediaPipe Tasks Vision 0.10.14 packages arm64-v8a, armeabi-v7a, and x86 (no x86_64).
-            // Filtering ABIs keeps all native .so libraries aligned so x86_64 emulators run in x86 mode
-            // without UnsatisfiedLinkError while physical ARM64 devices run natively in arm64-v8a.
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86")
+            // Support physical ARM phones (arm64-v8a, armeabi-v7a) as well as x86/x86_64 emulators
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
         }
     }
 
@@ -87,8 +107,14 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
 
-    implementation(libs.mediapipe.tasks.vision)
+    implementation(libs.tensorflow.lite)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.vosk.android)
+    implementation(libs.play.services.maps)
+    implementation(libs.maps.compose)
+    implementation(libs.places)
+    implementation(libs.play.services.location)
+    implementation(libs.kotlinx.coroutines.play.services)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

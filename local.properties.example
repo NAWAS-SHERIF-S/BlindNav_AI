@@ -1,0 +1,9 @@
+# Copy required entries into local.properties (which is gitignored) without overwriting sdk.dir.
+# 1. Android-restricted API key (restricted by package com.blindnavai.app + signing SHA-1 + Maps/Places SDKs only)
+MAPS_API_KEY=
+
+# 2. Optional separate Places SDK key if split from MAPS_API_KEY (defaults to MAPS_API_KEY if omitted)
+# PLACES_API_KEY=
+
+# 3. Minimal server-side Routes API proxy URL (use http://10.0.2.2:8787 when testing locally on Android Emulator)
+ROUTES_PROXY_URL=

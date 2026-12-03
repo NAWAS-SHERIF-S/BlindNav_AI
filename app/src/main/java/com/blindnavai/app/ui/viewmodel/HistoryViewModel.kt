@@ -54,6 +54,15 @@ class HistoryViewModel(
         container.ttsManager.stopReading()
     }
 
+    fun announceEmptyHistory() {
+        container.ttsManager.speak(
+            "Reading history is currently empty.",
+            SpeechPriority.SYSTEM,
+            forceInterrupt = true,
+            bypassMute = true
+        )
+    }
+
     fun toggleFavorite(entry: ReadingHistoryEntity) {
         viewModelScope.launch {
             container.repository.toggleReadingFavorite(entry.id, !entry.isFavorite)

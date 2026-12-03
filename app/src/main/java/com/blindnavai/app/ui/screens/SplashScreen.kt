@@ -1,6 +1,8 @@
 package com.blindnavai.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,8 +11,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -29,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.blindnavai.app.accessibility.accessibleButtonSemantics
+import com.blindnavai.app.ui.components.StatusBadgeChip
+import com.blindnavai.app.ui.components.cardBorderStroke
 import com.blindnavai.app.utilities.SafetyConstants
 import kotlinx.coroutines.delay
 
@@ -39,7 +45,7 @@ fun SplashScreen(
 ) {
     LaunchedEffect(isOnboardingCompleted) {
         if (isOnboardingCompleted != null) {
-            delay(900L)
+            delay(850L)
             onNavigateNext(isOnboardingCompleted)
         }
     }
@@ -51,45 +57,79 @@ fun SplashScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(horizontal = 24.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(
-                imageVector = Icons.Default.Visibility,
-                contentDescription = "BlindNav AI logo",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(64.dp)
-            )
-            Spacer(modifier = Modifier.height(20.dp))
+            Surface(
+                modifier = Modifier.size(88.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = cardBorderStroke(isEmphasized = true)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Explore,
+                        contentDescription = "BlindNav AI emblem",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(44.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
             Text(
                 text = "BlindNav AI",
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() }
             )
+
             Spacer(modifier = Modifier.height(8.dp))
+
             Text(
-                text = "Navigation & Reading Assistant",
+                text = "Voice-First Assistive Navigation & Reading",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                text = SafetyConstants.SHORT_DISCLAIMER,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            StatusBadgeChip(
+                label = "On-Device AI • Hands-Free Voice",
+                icon = Icons.Default.RecordVoiceOver,
+                isAccent = true
             )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Text(
+                    text = SafetyConstants.SHORT_DISCLAIMER,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
+
             Spacer(modifier = Modifier.height(28.dp))
+
             if (isOnboardingCompleted != null) {
                 Button(
                     onClick = { onNavigateNext(isOnboardingCompleted) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 52.dp)
+                        .heightIn(min = 56.dp)
                         .accessibleButtonSemantics("Continue to BlindNav AI")
                 ) {
                     Text("Continue", style = MaterialTheme.typography.labelLarge)
@@ -101,7 +141,7 @@ fun SplashScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Loading saved preferences...",
+                    text = "Preparing BlindNav AI...",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }

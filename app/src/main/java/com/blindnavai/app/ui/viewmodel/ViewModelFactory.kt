@@ -13,6 +13,9 @@ class BlindNavViewModelFactory(
             modelClass.isAssignableFrom(MainViewModel::class.java) ->
                 MainViewModel(container) as T
 
+            modelClass.isAssignableFrom(GlobalAssistantViewModel::class.java) ->
+                GlobalAssistantViewModel(container) as T
+
             modelClass.isAssignableFrom(NavigationAssistViewModel::class.java) ->
                 NavigationAssistViewModel(container) as T
 

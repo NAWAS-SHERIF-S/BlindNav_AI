@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -33,9 +34,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,6 +50,7 @@ import com.blindnavai.app.data.local.TextSizePreference
 import com.blindnavai.app.navigation.HapticTriggerMode
 import com.blindnavai.app.ui.components.BlindNavTopBar
 import com.blindnavai.app.ui.components.SafetyDisclaimerBanner
+import com.blindnavai.app.ui.components.cardBorderStroke
 import com.blindnavai.app.ui.viewmodel.SettingsViewModel
 import com.blindnavai.app.utilities.SafetyConstants
 
@@ -109,52 +115,65 @@ fun SettingsScreen(
     }
 
     Scaffold(
-        topBar = { BlindNavTopBar(title = "Settings", onBack = onBack) }
+        topBar = { BlindNavTopBar(title = "Settings", onBack = onBack) },
+        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(14.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             SafetyDisclaimerBanner()
 
+            // Speech Output Settings
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = cardBorderStroke()
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Speech Output",
+                        text = "Voice & Speech Output",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.semantics { heading() }
                     )
+
+                    val rateLabel = "${"%.2f".format(prefs.speechRate)}x"
                     Text(
-                        text = "Speech Rate: ${"%.2f".format(prefs.speechRate)}x",
+                        text = "Speech Rate: $rateLabel",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Slider(
                         value = prefs.speechRate,
                         onValueChange = { viewModel.setSpeechRate(it) },
-                        valueRange = SafetyConstants.MIN_SPEECH_RATE..SafetyConstants.MAX_SPEECH_RATE
+                        valueRange = SafetyConstants.MIN_SPEECH_RATE..SafetyConstants.MAX_SPEECH_RATE,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Speech rate multiplier"
+                            stateDescription = rateLabel
+                        }
                     )
 
+                    val pitchLabel = "%.2f".format(prefs.speechPitch)
                     Text(
-                        text = "Speech Pitch: ${"%.2f".format(prefs.speechPitch)}",
+                        text = "Speech Pitch: $pitchLabel",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Slider(
                         value = prefs.speechPitch,
                         onValueChange = { viewModel.setSpeechPitch(it) },
-                        valueRange = 0.7f..1.5f
+                        valueRange = 0.7f..1.5f,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Speech pitch"
+                            stateDescription = pitchLabel
+                        }
                     )
 
                     Text(
@@ -210,15 +229,16 @@ fun SettingsScreen(
                 }
             }
 
+            // Detection & Haptic Settings
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = cardBorderStroke()
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = "Detection & Alerts",
@@ -226,6 +246,8 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.semantics { heading() }
                     )
+
+                    val thresholdLabel = "${(prefs.obstacleConfidenceThreshold * 100).toInt()} percent"
                     Text(
                         text = "Obstacle Confidence Threshold: ${(prefs.obstacleConfidenceThreshold * 100).toInt()}%",
                         style = MaterialTheme.typography.titleMedium
@@ -233,24 +255,33 @@ fun SettingsScreen(
                     Slider(
                         value = prefs.obstacleConfidenceThreshold,
                         onValueChange = { viewModel.setObstacleThreshold(it) },
-                        valueRange = 0.25f..0.85f
+                        valueRange = 0.25f..0.85f,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Obstacle detection confidence threshold"
+                            stateDescription = thresholdLabel
+                        }
                     )
 
+                    val cooldownLabel = "${"%.1f".format(prefs.announceCooldownMs / 1000f)} seconds"
                     Text(
-                        text = "Alert Cooldown: ${"%.1f".format(prefs.announceCooldownMs / 1000f)} seconds",
+                        text = "Alert Cooldown: $cooldownLabel",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Slider(
                         value = prefs.announceCooldownMs.toFloat(),
                         onValueChange = { viewModel.setAnnounceCooldownMs(it.toLong()) },
-                        valueRange = 1000f..6000f
+                        valueRange = 1000f..6000f,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Obstacle announcement repeat cooldown"
+                            stateDescription = cooldownLabel
+                        }
                     )
                 }
             }
 
             SettingToggleRow(
                 title = "Automatic Obstacle Announcements",
-                subtitle = "Speak obstacle alerts automatically during live navigation",
+                subtitle = "Speak obstacle alerts automatically during live detection",
                 checked = prefs.autoAnnounceObstacles,
                 onCheckedChange = { viewModel.setAutoAnnounce(it) }
             )
@@ -271,7 +302,7 @@ fun SettingsScreen(
 
             SettingToggleRow(
                 title = "Haptic Vibration Alerts",
-                subtitle = "Vibrate when obstacles are detected",
+                subtitle = "Vibrate when obstacles or voice cues trigger",
                 checked = prefs.hapticFeedbackEnabled,
                 onCheckedChange = { viewModel.setHapticEnabled(it) }
             )
@@ -281,10 +312,10 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surface,
                     shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke()
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
@@ -357,8 +388,15 @@ fun SettingsScreen(
             }
 
             SettingToggleRow(
-                title = "High-Contrast Mode (Charcoal Dark)",
-                subtitle = "Switch between Warm White and High-Contrast Charcoal Dark palette",
+                title = "Hey BlindNav Wake Word (Foreground)",
+                subtitle = "On-device wake-word listening only while BlindNav AI is open in the foreground",
+                checked = prefs.wakeWordEnabled,
+                onCheckedChange = { viewModel.setWakeWordEnabled(it) }
+            )
+
+            SettingToggleRow(
+                title = "Dedicated High-Contrast Mode",
+                subtitle = "Override Light/Dark theme with pure black background and high-contrast borders",
                 checked = prefs.highContrastMode,
                 onCheckedChange = { viewModel.setHighContrastDark(it) }
             )
@@ -367,10 +405,10 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = cardBorderStroke()
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
@@ -410,10 +448,10 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = cardBorderStroke()
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
@@ -453,7 +491,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke()
                 ) {
                     Text(
                         text = statusMessage ?: "",
@@ -470,10 +508,10 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = cardBorderStroke()
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
@@ -488,7 +526,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 50.dp)
                             .accessibleButtonSemantics("Check offline readiness and installed models"),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        border = cardBorderStroke()
                     ) {
                         Text("Check Offline Readiness")
                     }
@@ -498,7 +536,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 50.dp)
                             .accessibleButtonSemantics("Open privacy and local data information"),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        border = cardBorderStroke()
                     ) {
                         Text("Privacy & Local Data Information")
                     }
@@ -508,7 +546,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 50.dp)
                             .accessibleButtonSemantics("Clear all locally stored application data"),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.error)
                     ) {
                         Text(
                             "Clear All Locally Stored Data",
@@ -525,7 +563,7 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
                     .accessibleButtonSemantics("View first-launch onboarding again"),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = cardBorderStroke()
             ) {
                 Text("View First-Launch Onboarding", style = MaterialTheme.typography.labelLarge)
             }
@@ -544,15 +582,26 @@ private fun SettingToggleRow(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = cardBorderStroke()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .heightIn(min = 56.dp)
+                .toggleable(
+                    value = checked,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange
+                )
+                .semantics(mergeDescendants = true) {}
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp)
+            ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
@@ -566,7 +615,8 @@ private fun SettingToggleRow(
             }
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange
+                onCheckedChange = null,
+                modifier = Modifier.clearAndSetSemantics {}
             )
         }
     }

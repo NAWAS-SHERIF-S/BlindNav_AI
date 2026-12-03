@@ -45,7 +45,8 @@ fun HelpScreen(
     }
 
     Scaffold(
-        topBar = { BlindNavTopBar(title = "Help & Usage Instructions", onBack = onBack) }
+        topBar = { BlindNavTopBar(title = "Help & Usage Instructions", onBack = onBack) },
+        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Column(
             modifier = Modifier

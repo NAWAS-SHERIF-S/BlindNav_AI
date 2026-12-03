@@ -1,6 +1,7 @@
 package com.blindnavai.app.accessibility
 
 import android.content.Context
+import android.provider.Settings
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
@@ -15,6 +16,16 @@ object AccessibilityHelper {
     fun isTalkBackActive(context: Context): Boolean {
         val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
         return manager?.isEnabled == true && manager.isTouchExplorationEnabled
+    }
+
+    fun isReducedMotionEnabled(context: Context): Boolean {
+        return runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1.0f
+            ) == 0f
+        }.getOrDefault(false)
     }
 
     fun announce(view: View?, text: String) {

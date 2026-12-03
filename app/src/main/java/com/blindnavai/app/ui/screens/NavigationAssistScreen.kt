@@ -1,6 +1,5 @@
 package com.blindnavai.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,21 +8,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -45,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.blindnavai.app.accessibility.accessibleButtonSemantics
-import com.blindnavai.app.audio.VoiceListeningState
 import com.blindnavai.app.camera.CameraMode
 import com.blindnavai.app.camera.CameraSessionStatus
 import com.blindnavai.app.ml.DetectorStatus
@@ -53,28 +54,29 @@ import com.blindnavai.app.ui.components.BlindNavTopBar
 import com.blindnavai.app.ui.components.CameraPreviewContainer
 import com.blindnavai.app.ui.components.DetectionOverlayCanvas
 import com.blindnavai.app.ui.components.SafetyDisclaimerBanner
-import com.blindnavai.app.ui.components.VoiceControlBar
+import com.blindnavai.app.ui.components.StatusBadgeChip
+import com.blindnavai.app.ui.components.cardBorderStroke
 import com.blindnavai.app.ui.viewmodel.NavigationAssistViewModel
 import com.blindnavai.app.utilities.SafetyConstants
 
 @Composable
 fun NavigationAssistScreen(
     viewModel: NavigationAssistViewModel,
-    voiceState: VoiceListeningState,
-    isSpeaking: Boolean,
     startNavSignal: Int,
     stopNavSignal: Int,
+    repeatObstacleSignal: Int = 0,
     torchSignal: Int,
+    torchExplicitEnabled: Boolean? = null,
     onConsumeStartNavSignal: () -> Unit = {},
     onConsumeStopNavSignal: () -> Unit = {},
+    onConsumeRepeatObstacleSignal: () -> Unit = {},
     onConsumeTorchSignal: () -> Unit = {},
-    onStartVoiceCommand: () -> Unit,
-    onStopSpeaking: () -> Unit,
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val cameraStatus by viewModel.cameraStatus.collectAsStateWithLifecycle()
     val detectorStatus by viewModel.detectorStatus.collectAsStateWithLifecycle()
+    val activeRoutePreview by viewModel.activeRoutePreview.collectAsStateWithLifecycle()
 
     val activeStatus = cameraStatus as? CameraSessionStatus.Active
     val isTorchEnabled = activeStatus?.isTorchEnabled == true
@@ -96,96 +98,167 @@ fun NavigationAssistScreen(
         }
     }
 
+    LaunchedEffect(repeatObstacleSignal) {
+        if (repeatObstacleSignal > 0) {
+            viewModel.repeatLastAnnouncement()
+            onConsumeRepeatObstacleSignal()
+        }
+    }
+
     LaunchedEffect(torchSignal) {
         if (torchSignal > 0) {
-            viewModel.toggleTorch()
+            viewModel.toggleTorch(torchExplicitEnabled)
             onConsumeTorchSignal()
         }
     }
 
     Scaffold(
-        topBar = { BlindNavTopBar(title = "Navigation Assistant", onBack = onBack) }
+        topBar = { BlindNavTopBar(title = "Live Object Detection", onBack = onBack) },
+        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             SafetyDisclaimerBanner()
 
-            CameraPreviewContainer(
-                ownerId = NavigationAssistViewModel.CAMERA_OWNER_ID,
-                mode = CameraMode.NAVIGATION_ANALYSIS,
-                sharedCameraManager = viewModel.sharedCameraManager,
-                cameraEnabled = uiState.isScanningActive,
-                permissionExplanation = "BlindNav AI needs camera access to detect objects ahead in real time.",
-                canProcessAnalysisFrame = viewModel::canProcessNextFrame,
-                onAnalysisFrame = { bitmap ->
-                    viewModel.onFrameAvailable(bitmap)
-                },
-                onPermissionDeniedAnnouncement = { message ->
-                    viewModel.speakMessage(message)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 240.dp, max = 330.dp)
-            ) {
-                DetectionOverlayCanvas(
-                    obstacles = uiState.obstacles,
-                    sourceWidth = uiState.sourceImageWidth,
-                    sourceHeight = uiState.sourceImageHeight,
-                    modifier = Modifier.fillMaxSize()
-                )
+            activeRoutePreview?.let { preview ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    border = cardBorderStroke()
+                ) {
+                    Text(
+                        text = "Route preview ready: ${preview.route.destinationName} (${preview.formattedTotalDistance}, ${preview.formattedEstimatedDuration}). Camera object awareness remains logically independent.",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
 
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                border = cardBorderStroke(isEmphasized = uiState.isScanningActive)
+            ) {
+                CameraPreviewContainer(
+                    ownerId = NavigationAssistViewModel.CAMERA_OWNER_ID,
+                    mode = CameraMode.NAVIGATION_ANALYSIS,
+                    sharedCameraManager = viewModel.sharedCameraManager,
+                    cameraEnabled = uiState.isScanningActive,
+                    permissionExplanation = "BlindNav AI needs camera access to detect objects ahead in real time.",
+                    canProcessAnalysisFrame = viewModel::canProcessNextFrame,
+                    onAnalysisFrame = { bitmap ->
+                        viewModel.onFrameAvailable(bitmap)
+                    },
+                    onPermissionDeniedAnnouncement = { message ->
+                        viewModel.speakMessage(message)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 230.dp, max = 310.dp)
+                ) {
+                    DetectionOverlayCanvas(
+                        obstacles = uiState.obstacles,
+                        sourceWidth = uiState.sourceImageWidth,
+                        sourceHeight = uiState.sourceImageHeight,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            // Live Detection Summary Card
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics { liveRegion = LiveRegionMode.Assertive },
-                color = MaterialTheme.colorScheme.surface,
+                color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
+                border = cardBorderStroke(isEmphasized = uiState.errorMessage != null)
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StatusBadgeChip(
+                            label = if (uiState.isScanningActive) "Detection Active" else "Detection Paused",
+                            icon = if (uiState.isScanningActive) Icons.Default.CheckCircle else Icons.Default.PauseCircleOutline,
+                            isAccent = uiState.isScanningActive
+                        )
+                        if (uiState.isMuted) {
+                            StatusBadgeChip(
+                                label = "Audio Muted",
+                                icon = Icons.AutoMirrored.Filled.VolumeOff
+                            )
+                        }
+                    }
+
                     Text(
                         text = uiState.errorMessage ?: uiState.primaryAlertText,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+
+                    if (uiState.isPredictionStale) {
+                        Text(
+                            text = "Stale ML predictions: camera frame stream paused or delayed.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
                     Text(
-                        text = "Monocular detection uses visual prominence only and cannot determine exact distance.",
+                        text = "${uiState.obstacles.size} stable objects • ${uiState.inferenceTimeMs} ms • ${"%.1f".format(uiState.processedFps)} FPS",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
                     Text(
-                        text = "Stable objects: ${uiState.obstacles.size} • " +
-                            "${uiState.inferenceTimeMs} ms • ${"%.1f".format(uiState.processedFps)} FPS",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Monocular detection estimates visual prominence only and cannot determine exact distance.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            // Primary Controls: Start/Stop, Mute/Unmute
+            // Primary Controls: Start/Stop & Mute/Unmute
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
                     onClick = { viewModel.toggleScanning() },
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 54.dp)
+                        .heightIn(min = 56.dp)
                         .accessibleButtonSemantics(
-                            if (uiState.isScanningActive) "Stop obstacle navigation" else "Start obstacle navigation"
+                            if (uiState.isScanningActive) "Stop obstacle detection" else "Start obstacle detection"
+                        ),
+                    colors = if (uiState.isScanningActive) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondary,
+                            contentColor = MaterialTheme.colorScheme.onSecondary
                         )
+                    } else {
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
                 ) {
                     Icon(
                         imageVector = if (uiState.isScanningActive) Icons.Default.Stop else Icons.Default.PlayArrow,
@@ -199,11 +272,11 @@ fun NavigationAssistScreen(
                     onClick = { viewModel.toggleMute() },
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 54.dp)
+                        .heightIn(min = 56.dp)
                         .accessibleButtonSemantics(
                             if (uiState.isMuted) "Unmute announcements" else "Mute announcements"
                         ),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke()
                 ) {
                     Icon(
                         imageVector = if (uiState.isMuted) {
@@ -218,10 +291,10 @@ fun NavigationAssistScreen(
                 }
             }
 
-            // Secondary Controls: Repeat Last Announcement, Flashlight
+            // Secondary Controls: Repeat Last Alert & Torch
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
                     onClick = { viewModel.repeatLastAnnouncement() },
@@ -229,7 +302,7 @@ fun NavigationAssistScreen(
                         .weight(1f)
                         .heightIn(min = 52.dp)
                         .accessibleButtonSemantics("Repeat last announcement"),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke()
                 ) {
                     Icon(Icons.Default.Replay, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
@@ -240,7 +313,8 @@ fun NavigationAssistScreen(
                     onClick = { viewModel.toggleTorch() },
                     enabled = hasFlashUnit,
                     modifier = Modifier
-                        .sizeIn(minWidth = 64.dp, minHeight = 52.dp)
+                        .weight(0.8f)
+                        .heightIn(min = 52.dp)
                         .accessibleButtonSemantics(
                             when {
                                 !hasFlashUnit -> "Flashlight unavailable on this device"
@@ -248,12 +322,14 @@ fun NavigationAssistScreen(
                                 else -> "Turn on flashlight"
                             }
                         ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke()
                 ) {
                     Icon(
                         imageVector = if (isTorchEnabled) Icons.Default.FlashlightOff else Icons.Default.FlashlightOn,
                         contentDescription = null
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isTorchEnabled) "Light Off" else "Light On")
                 }
             }
 
@@ -265,7 +341,7 @@ fun NavigationAssistScreen(
                     .accessibleButtonSemantics(
                         if (showDiagnostics) "Hide developer diagnostics" else "Show developer diagnostics"
                     ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = cardBorderStroke()
             ) {
                 Icon(
                     imageVector = if (showDiagnostics) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -273,7 +349,7 @@ fun NavigationAssistScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (showDiagnostics) "Hide Developer Diagnostics" else "Developer Diagnostics",
+                    text = if (showDiagnostics) "Hide ML Diagnostics" else "ML & Engine Diagnostics",
                     style = MaterialTheme.typography.labelLarge
                 )
             }
@@ -281,12 +357,12 @@ fun NavigationAssistScreen(
             if (showDiagnostics) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = MaterialTheme.colorScheme.surface,
                     shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = cardBorderStroke()
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
@@ -310,7 +386,6 @@ fun NavigationAssistScreen(
                         Text("Inference Latency: ${uiState.inferenceTimeMs} ms", style = MaterialTheme.typography.bodyMedium)
                         Text("Processed Frame Rate: ${"%.1f".format(uiState.processedFps)} FPS", style = MaterialTheme.typography.bodyMedium)
                         Text("Frame Resolution: ${uiState.sourceImageWidth}x${uiState.sourceImageHeight}", style = MaterialTheme.typography.bodyMedium)
-                        Text("Frame Timestamp: ${uiState.lastFrameTimestampMs} ms", style = MaterialTheme.typography.bodyMedium)
                         Text("Last Announcement: ${uiState.lastAnnouncementText.ifBlank { "None" }}", style = MaterialTheme.typography.bodyMedium)
 
                         if (uiState.obstacles.isNotEmpty()) {
@@ -330,13 +405,6 @@ fun NavigationAssistScreen(
                     }
                 }
             }
-
-            VoiceControlBar(
-                listeningState = voiceState,
-                isSpeaking = isSpeaking,
-                onStartVoiceCommand = onStartVoiceCommand,
-                onStopSpeaking = onStopSpeaking
-            )
         }
     }
 }

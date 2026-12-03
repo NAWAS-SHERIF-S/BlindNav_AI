@@ -228,6 +228,9 @@ class BlindNavRepository(
     suspend fun updateTextSizePreference(preference: TextSizePreference) =
         preferencesRepository.updateTextSizePreference(preference)
 
+    suspend fun updateWakeWordEnabled(enabled: Boolean) =
+        preferencesRepository.updateWakeWordEnabled(enabled)
+
     suspend fun clearSavedDestinations() {
         waypointDao.clearAll()
     }
